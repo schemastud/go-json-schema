@@ -73,7 +73,7 @@ is compiled on first use and cached. A `Registry` is safe for concurrent use, `A
 
 ```json
 {"errors":[
-  {"pointer":"","keyword":"required","message":"missing property 'created'"},
+  {"pointer":"","keyword":"required","message":"missing property 'created'","properties":["created"]},
   {"pointer":"/a~1b/0","keyword":"type","message":"got number, want string"},
   {"pointer":"/id","keyword":"minimum","message":"minimum: got 0, want 1"}
 ]}
@@ -83,8 +83,12 @@ and its `Error()` gives one line per error: `"/id" minimum: minimum: got 0, want
 
 - `pointer` is the instance location: `""` for the root, each token escaped (`~` as `~0`, `/` as `~1`), so index 0 of
   the key `a/b` is `/a~1b/0`.
+- `properties` names, sorted, the properties a `required`, `additionalProperties` or `dependentRequired` failure is
+  about: the missing ones, the ones not allowed, the missing dependents. Every other failure leaves it out of the JSON.
+  To reach a property itself, join `pointer` with each name escaped as an RFC 6901 token: `created` at `""` is
+  `/created`, and `a/b` at `/owner` is `/owner/a~1b`.
 - Only the leaf failures are listed, never the wrapping nodes (`allOf`, `$ref`, the schema itself).
-- The order is fixed: by pointer, then keyword (then message, should two match).
+- The order is fixed: by pointer, then keyword (then message, then properties, should two match).
 - Bytes that are not one JSON value, trailing data included, are one error at pointer `""` with keyword `json`.
   Numbers are decoded exactly, so `9007199254740993` is not rounded to `2^53` at a `maximum`.
 
@@ -92,8 +96,8 @@ and its `Error()` gives one line per error: `"/id" minimum: minimum: got 0, want
 (`missing property 'created'`; several, `missing properties 'a', 'b'`). The property is not in the instance, so a
 pointer to it would locate nothing there; the object is where the `required` keyword applied and failed. This is the
 wrapped library's instance location and the `instanceLocation` of the JSON Schema output formats, so the pointer
-agrees with every other tool reading the same failure. A consumer that wants a per-field answer reads the name from
-the message, or joins the pointer and the property itself.
+agrees with every other tool reading the same failure. A consumer that wants a per-field answer reads the names from
+`properties`: it joins the pointer and each name, as above.
 
 ## Releases
 

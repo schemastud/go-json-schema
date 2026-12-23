@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -354,7 +355,7 @@ func TestValidationErrorShape(t *testing.T) {
 		t.Fatal(jerr)
 	}
 	const golden = `{"errors":[` +
-		`{"pointer":"","keyword":"required","message":"missing property 'created'"},` +
+		`{"pointer":"","keyword":"required","message":"missing property 'created'","properties":["created"]},` +
 		`{"pointer":"/a~1b/0","keyword":"type","message":"got number, want string"},` +
 		`{"pointer":"/id","keyword":"minimum","message":"minimum: got 0, want 1"}]}`
 	if string(b) != golden {
@@ -406,4 +407,57 @@ func TestConcurrentUse(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+const propertiesID = "https://example.test/schema/properties.json"
+
+func TestPropertiesAsData(t *testing.T) {
+	r := loaded(t, embedded)
+	cases := []struct {
+		def, doc, pointer, keyword string
+		want                       []string
+	}{
+		{"Required", `{}`, "", "required", []string{"a", "b"}},
+		{"Additional", `{"ok": 1, "zz": 1, "yy": 2}`, "", "additionalProperties", []string{"yy", "zz"}},
+		{"Dependent", `{"card": "4242"}`, "", "dependentRequired", []string{"cvc", "zip"}},
+		{"Nested", `{"owner": {}}`, "/owner", "required", []string{"email", "name"}},
+	}
+	for _, c := range cases {
+		t.Run(c.def, func(t *testing.T) {
+			s := schema(t, r, propertiesID+"#/$defs/"+c.def)
+			f := one(t, s.Validate([]byte(c.doc)), c.pointer, c.keyword)
+			if !slices.Equal(f.Properties, c.want) {
+				t.Fatalf("Properties = %q, want %q", f.Properties, c.want)
+			}
+		})
+	}
+	t.Run("dependentRequired names only the missing dependents", func(t *testing.T) {
+		s := schema(t, r, propertiesID+"#/$defs/Dependent")
+		f := one(t, s.Validate([]byte(`{"card": "4242", "zip": "10001"}`)), "", "dependentRequired")
+		if !slices.Equal(f.Properties, []string{"cvc"}) {
+			t.Fatalf("Properties = %q, want [cvc]", f.Properties)
+		}
+	})
+	t.Run("two failures at one pointer and keyword keep a fixed order", func(t *testing.T) {
+		// The library's messages name the properties, so two failures that
+		// tie on pointer and keyword differ in message before properties.
+		s := schema(t, r, propertiesID+"#/$defs/Tie")
+		for i := 0; i < 20; i++ {
+			got := failures(t, s.Validate([]byte(`{}`)))
+			if len(got) != 2 || !slices.Equal(got[0].Properties, []string{"a"}) || !slices.Equal(got[1].Properties, []string{"b"}) {
+				t.Fatalf("got %v, want the failure for a, then for b", got)
+			}
+		}
+	})
+	t.Run("a kind with no names has no properties member", func(t *testing.T) {
+		err := schema(t, r, recordID).Validate([]byte(`{"id": "1", "name": "abc", "created": "2026-12-23T10:00:00Z"}`))
+		f := one(t, err, "/id", "type")
+		if f.Properties != nil {
+			t.Fatalf("Properties = %q, want nil", f.Properties)
+		}
+		b, _ := json.Marshal(err)
+		if want := `{"errors":[{"pointer":"/id","keyword":"type","message":"got string, want integer"}]}`; string(b) != want {
+			t.Fatalf("JSON:\n got %s\nwant %s", b, want)
+		}
+	})
 }

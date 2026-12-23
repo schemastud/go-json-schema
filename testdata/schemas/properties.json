@@ -1,0 +1,27 @@
+{
+  "$id": "https://example.test/schema/properties.json",
+  "$defs": {
+    "Required": { "type": "object", "required": ["b", "a"] },
+    "Additional": {
+      "type": "object",
+      "properties": { "ok": {} },
+      "additionalProperties": false
+    },
+    "Dependent": {
+      "type": "object",
+      "dependentRequired": { "card": ["zip", "cvc"] }
+    },
+    "Nested": {
+      "type": "object",
+      "properties": {
+        "owner": { "type": "object", "required": ["name", "email"] }
+      }
+    },
+    "Tie": {
+      "allOf": [
+        { "required": ["b"] },
+        { "required": ["a"] }
+      ]
+    }
+  }
+}

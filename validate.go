@@ -52,7 +52,7 @@ func decode(b []byte) (any, error) {
 }
 
 // ValidationError is a failed validation: the leaf failures, in a fixed order
-// (by pointer, then keyword, then message). It marshals to JSON as
+// (by pointer, then keyword, then message, then properties). It marshals to JSON as
 // {"errors":[{"pointer":…,"keyword":…,"message":…}]}.
 type ValidationError struct {
 	Errors []Error `json:"errors"`
@@ -68,6 +68,13 @@ type Error struct {
 	Keyword string `json:"keyword"`
 	// Message is the wrapped library's message.
 	Message string `json:"message"`
+	// Properties names, sorted, the properties a failure is about, for the
+	// keywords that point at an object rather than at the property: the
+	// missing ones of a required or dependentRequired failure, and the ones
+	// not allowed by additionalProperties. Any other failure leaves it empty.
+	// Join Pointer with each name, escaped as an RFC 6901 token, to reach the
+	// property itself.
+	Properties []string `json:"properties,omitempty"`
 }
 
 // Error gives one line per failure: the quoted pointer, the keyword and the
@@ -105,9 +112,10 @@ func fromLibrary(root *lib.ValidationError) *ValidationError {
 			return
 		}
 		out = append(out, Error{
-			Pointer: pointer(e.InstanceLocation),
-			Keyword: keyword(e.ErrorKind),
-			Message: e.ErrorKind.LocalizedString(printer),
+			Pointer:    pointer(e.InstanceLocation),
+			Keyword:    keyword(e.ErrorKind),
+			Message:    e.ErrorKind.LocalizedString(printer),
+			Properties: properties(e.ErrorKind),
 		})
 	}
 	walk(root)
@@ -116,9 +124,30 @@ func fromLibrary(root *lib.ValidationError) *ValidationError {
 			strings.Compare(a.Pointer, b.Pointer),
 			strings.Compare(a.Keyword, b.Keyword),
 			strings.Compare(a.Message, b.Message),
+			slices.Compare(a.Properties, b.Properties),
 		)
 	})
 	return &ValidationError{Errors: out}
+}
+
+// properties returns, sorted and copied, the property names a failure is
+// about, or nil for a kind that names none.
+func properties(k lib.ErrorKind) []string {
+	var names []string
+	switch k := k.(type) {
+	case *kind.Required:
+		names = k.Missing
+	case *kind.AdditionalProperties:
+		names = k.Properties
+	case *kind.DependentRequired:
+		names = k.Missing
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	names = slices.Clone(names)
+	slices.Sort(names)
+	return names
 }
 
 // pointer writes instance-location tokens as an RFC 6901 pointer.
