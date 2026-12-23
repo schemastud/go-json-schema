@@ -99,6 +99,52 @@ wrapped library's instance location and the `instanceLocation` of the JSON Schem
 agrees with every other tool reading the same failure. A consumer that wants a per-field answer reads the names from
 `properties`: it joins the pointer and each name, as above.
 
+## Go types from a schema
+
+Package `typegen` and the command `schemas` write Go types from schemas in a registry, so a type and the schema that
+checks its bytes cannot drift apart:
+
+```
+go run github.com/schemastud/go-json-schema/cmd/schemas types \
+  --ref 'https://example.test/schema/feed.json#/$defs/Message' \
+  --ref 'https://example.test/schema/feed.json#/$defs/Log' \
+  --package feed --out feed/feed.go schemas/
+```
+
+It loads the named files, and every `*.json` under a named folder, into one registry, and writes gofmt'd source with
+a header naming each ref and the sha256 of each document it read. The same bytes give the same file. In Go,
+`typegen.Generate(reg, "feed", refs...)` returns the same source. It reads the documents' own bytes (through
+`Registry.Document`), so struct fields follow the schema's property order; each ref is compiled through the registry
+first, so a schema that would not validate generates nothing.
+
+The mapping:
+
+- **Names.** Every `$defs` entry the refs reach is one named type, named from its key, and a `$ref` is that type. An
+  inline object, enum, const or array item is named from its parent and property (`Notice.notice` is `NoticeNotice`).
+  A name is the key's runs of letters and digits, each capitalized, so `needs_input` is `NeedsInput` and `id` is `Id`.
+  The whole document, as a ref with no fragment, is named by its `title`.
+- **Objects** are structs, their fields in the schema's order, tagged `json:"<name>"`. A required property is a value;
+  an optional one has `omitempty` and is a pointer if it is a scalar or a struct, a nil slice or map otherwise.
+  `additionalProperties: false` adds nothing, since validation refuses an unknown member. An object with no
+  `properties` and an `additionalProperties` schema is `map[string]T`.
+- **Scalars.** `string` is `string`, `integer` `int64`, `number` `float64`, `boolean` `bool`. `format: date-time`
+  stays a `string`, with a doc comment, so a value re-encodes byte for byte; parse it when you need a time. A
+  `$defs` entry that is a scalar or an array is a named type of it (`type Count int64`, `type Log []Message`).
+- **`enum` and `const`** of strings are a named string type with one constant per value. A constant is
+  `<Type><Value>` when the value is a word of letters, digits, `_` and `-` (`NoticeNoticeWhatOverdue`), and
+  `<Type>Value` otherwise (a `const` that is a URL is `VersionValue`).
+- **A discriminated `oneOf`** is a union struct. Its variants, `$ref`s or inline objects, must share a property that
+  is a different string `const` in each; the first such property in the first variant's order is the discriminator.
+  The struct has one pointer field per variant, named from the variant's const value; an inline variant's type is
+  `<Union><Const>` (`LabelPlain`). `UnmarshalJSON` reads the discriminator and decodes into that variant, and refuses
+  a missing or unknown value; `MarshalJSON` writes the one variant set and refuses none or several.
+- **`description`** is the doc comment.
+
+Anything else fails, naming the schema's location (`<$id>#<pointer>`): any other `oneOf`, an `anyOf` or `allOf`, a
+`type` list, a schema with no `type`, a `const` or `enum` that is not of strings, and an `additionalProperties` schema
+beside `properties`. The generator never writes `any`. Keywords that only constrain (`pattern`, `minimum`,
+`maxLength` and the rest) add nothing to the types: validate the bytes, then decode them.
+
 ## Releases
 
 No release is tagged yet: release tags wait on the owner's ruling. Until then, pin a commit; Go resolves it to a

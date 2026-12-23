@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/schema/feed.json",
+  "title": "Feed",
+  "description": "A library's shelves, read by a counter: inventories, changes and notices.",
+  "$ref": "#/$defs/Message",
+  "$defs": {
+    "Version": {
+      "description": "The version of the feed, which is this schema's $id.",
+      "const": "https://example.test/schema/feed.json"
+    },
+    "Source": {
+      "description": "The counter that sent the message.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,40}$"
+    },
+    "At": {
+      "description": "When, in UTC.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "Count": { "type": "integer", "minimum": 0 },
+    "Label": {
+      "description": "A shelf's label as the counter chose to send it.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "mode": { "const": "plain" }, "text": { "type": "string" } },
+          "required": ["mode", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "mode": { "const": "short" }, "text": { "type": "string", "maxLength": 3 } },
+          "required": ["mode", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "mode": { "const": "none" } },
+          "required": ["mode"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Shelf": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/Source" },
+        "label": { "$ref": "#/$defs/Label" },
+        "open": { "type": "boolean" },
+        "size": { "$ref": "#/$defs/Count" },
+        "rating": { "description": "Readers' mean rating, when there is one.", "type": "number" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "checkedAt": { "$ref": "#/$defs/At" }
+      },
+      "required": ["id", "label", "open", "size"],
+      "additionalProperties": false
+    },
+    "Totals": {
+      "type": "object",
+      "properties": {
+        "books": { "$ref": "#/$defs/Count" },
+        "shelves": {
+          "type": "object",
+          "properties": { "open": { "$ref": "#/$defs/Count" }, "closed": { "$ref": "#/$defs/Count" } },
+          "required": ["open", "closed"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["books", "shelves"],
+      "additionalProperties": false
+    },
+    "Inventory": {
+      "description": "Everything the counter sees at once.",
+      "type": "object",
+      "properties": {
+        "schema": { "$ref": "#/$defs/Version" },
+        "kind": { "const": "inventory" },
+        "source": { "$ref": "#/$defs/Source" },
+        "seq": { "$ref": "#/$defs/Count" },
+        "takenAt": { "$ref": "#/$defs/At" },
+        "totals": { "$ref": "#/$defs/Totals" },
+        "shelves": { "type": "array", "items": { "$ref": "#/$defs/Shelf" } },
+        "loans": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Count" } }
+      },
+      "required": ["schema", "kind", "source", "seq", "takenAt", "totals"],
+      "additionalProperties": false
+    },
+    "Change": {
+      "description": "What moved since the last message.",
+      "type": "object",
+      "properties": {
+        "schema": { "$ref": "#/$defs/Version" },
+        "kind": { "const": "change" },
+        "source": { "$ref": "#/$defs/Source" },
+        "seq": { "$ref": "#/$defs/Count" },
+        "takenAt": { "$ref": "#/$defs/At" },
+        "added": { "$ref": "#/$defs/Count" },
+        "removed": { "$ref": "#/$defs/Count" }
+      },
+      "required": ["schema", "kind", "source", "seq", "takenAt", "added", "removed"],
+      "additionalProperties": false
+    },
+    "Notice": {
+      "description": "Something wants a librarian.",
+      "type": "object",
+      "properties": {
+        "schema": { "$ref": "#/$defs/Version" },
+        "kind": { "const": "notice" },
+        "source": { "$ref": "#/$defs/Source" },
+        "seq": { "$ref": "#/$defs/Count" },
+        "takenAt": { "$ref": "#/$defs/At" },
+        "notice": {
+          "type": "object",
+          "properties": {
+            "what": { "enum": ["low_stock", "overdue"] },
+            "books": { "$ref": "#/$defs/Count" },
+            "since": { "$ref": "#/$defs/At" }
+          },
+          "required": ["what", "books", "since"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["schema", "kind", "source", "seq", "takenAt", "notice"],
+      "additionalProperties": false
+    },
+    "Message": {
+      "description": "Any message: an inventory, a change or a notice.",
+      "oneOf": [{ "$ref": "#/$defs/Inventory" }, { "$ref": "#/$defs/Change" }, { "$ref": "#/$defs/Notice" }]
+    },
+    "Incoming": {
+      "description": "What a counter may push: an inventory or a notice.",
+      "oneOf": [{ "$ref": "#/$defs/Inventory" }, { "$ref": "#/$defs/Notice" }]
+    },
+    "Log": {
+      "description": "Messages in the order they were sent.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/Message" }
+    }
+  }
+}

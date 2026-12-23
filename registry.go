@@ -10,6 +10,7 @@
 package jsonschema
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +37,7 @@ type Registry struct {
 	mu       sync.RWMutex
 	compiler *lib.Compiler
 	ids      map[string]string  // $id -> where it came from, for duplicate errors
+	raw      map[string][]byte  // $id -> the document's bytes as added
 	compiled map[string]*Schema // canonical ref -> compiled schema
 }
 
@@ -51,6 +53,7 @@ func NewRegistry() *Registry {
 	return &Registry{
 		compiler: c,
 		ids:      map[string]string{},
+		raw:      map[string][]byte{},
 		compiled: map[string]*Schema{},
 	}
 }
@@ -117,6 +120,7 @@ type document struct {
 	source string
 	id     string
 	doc    any
+	raw    []byte
 }
 
 func parseDocument(source string, b []byte) (*document, error) {
@@ -146,7 +150,7 @@ func parseDocument(source string, b []byte) (*document, error) {
 	if err != nil {
 		return nil, fmt.Errorf("jsonschema: %s: $id %q: %w", source, id, err)
 	}
-	return &document{source: source, id: canon, doc: doc}, nil
+	return &document{source: source, id: canon, doc: doc, raw: bytes.Clone(b)}, nil
 }
 
 // canonicalID checks that id is an absolute URI with no fragment (an empty one,
@@ -185,8 +189,22 @@ func (r *Registry) addAll(docs []*document) error {
 			return fmt.Errorf("jsonschema: %s: %w", d.source, err)
 		}
 		r.ids[d.id] = d.source
+		r.raw[d.id] = d.raw
 	}
 	return nil
+}
+
+// Document returns a copy of the bytes of the document registered under id (a
+// $id, without a fragment), and whether there is one. A generator reads it to
+// keep what a compiled schema does not, such as the order of properties.
+func (r *Registry) Document(id string) ([]byte, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	b, ok := r.raw[strings.TrimSuffix(id, "#")]
+	if !ok {
+		return nil, false
+	}
+	return bytes.Clone(b), true
 }
 
 // Schema returns the compiled schema for ref: a registered $id, optionally

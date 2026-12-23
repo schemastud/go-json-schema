@@ -52,8 +52,9 @@ func decode(b []byte) (any, error) {
 }
 
 // ValidationError is a failed validation: the leaf failures, in a fixed order
-// (by pointer, then keyword, then message, then properties). It marshals to JSON as
-// {"errors":[{"pointer":…,"keyword":…,"message":…}]}.
+// (by pointer, then keyword, then message, then properties). It marshals to JSON
+// as {"errors":[{"pointer":…,"keyword":…,"message":…,"properties":[…]}]}, where
+// "properties" is present only on a failure that names properties.
 type ValidationError struct {
 	Errors []Error `json:"errors"`
 }

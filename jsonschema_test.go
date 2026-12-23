@@ -1,6 +1,7 @@
 package jsonschema_test
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -460,4 +461,28 @@ func TestPropertiesAsData(t *testing.T) {
 			t.Fatalf("JSON:\n got %s\nwant %s", b, want)
 		}
 	})
+}
+
+func TestDocument(t *testing.T) {
+	reg := jsonschema.NewRegistry()
+	b, err := os.ReadFile("testdata/schemas/common.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Add(b); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"https://example.test/schema/common.json", "https://example.test/schema/common.json#"} {
+		got, ok := reg.Document(id)
+		if !ok || !bytes.Equal(got, b) {
+			t.Errorf("Document(%q) = %d bytes, %v; want the bytes added", id, len(got), ok)
+		}
+		got[0] = 'x' // a copy: the registry's bytes stay as added
+	}
+	if again, _ := reg.Document("https://example.test/schema/common.json"); !bytes.Equal(again, b) {
+		t.Error("changing a returned document changed the registry's")
+	}
+	if _, ok := reg.Document("https://example.test/schema/nowhere.json"); ok {
+		t.Error("Document found a document that was never added")
+	}
 }
