@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/schema/api/account.json",
+  "$defs": {
+    "Address": {
+      "properties": {
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "maxItems": 4,
+          "minItems": 1
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "lines",
+        "country"
+      ]
+    },
+    "Person": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1,
+          "description": "As the person writes it."
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "address": {
+          "$ref": "#/$defs/Address"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "since",
+        "address"
+      ]
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The account's number."
+    },
+    "email": {
+      "type": "string",
+      "format": "email",
+      "examples": [
+        "ada@example.test"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "closed"
+      ]
+    },
+    "owner": {
+      "$ref": "#/$defs/Person"
+    },
+    "members": {
+      "items": {
+        "$ref": "#/$defs/Person"
+      },
+      "type": "array"
+    },
+    "limits": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "manager": {
+      "$ref": "#/$defs/Person"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "id",
+    "email",
+    "status",
+    "owner",
+    "members",
+    "limits",
+    "createdAt"
+  ],
+  "title": "Account"
+}

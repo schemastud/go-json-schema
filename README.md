@@ -145,6 +145,55 @@ Anything else fails, naming the schema's location (`<$id>#<pointer>`): any other
 beside `properties`. The generator never writes `any`. Keywords that only constrain (`pattern`, `minimum`,
 `maxLength` and the rest) add nothing to the types: validate the bytes, then decode them.
 
+## Schemas from Go types
+
+Package `schemagen` writes a draft 2020-12 schema from a Go type, for an API whose structs are the source. It reflects
+with [`invopop/jsonschema`](https://github.com/invopop/jsonschema) (v0.14.0). A program sees only the types compiled
+into it, so there is no `schemas` subcommand: your own command lists your types and calls `Write`, and CI calls
+`Check`, which writes nothing and fails naming each file that is missing or differs.
+
+```go
+// cmd/schemas-generate/main.go in your module
+func main() {
+	entries := []schemagen.Entry{
+		{File: "account.json", ID: "https://api.example.com/schema/account.json", Value: api.Account{}},
+		{File: "invoice.json", ID: "https://api.example.com/schema/invoice.json", Value: api.Invoice{}},
+	}
+	do := schemagen.Write
+	if len(os.Args) > 1 && os.Args[1] == "--check" {
+		do = schemagen.Check
+	}
+	if err := do("schema", entries...); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`Generate(v, id)` returns one schema: the root is `v`'s type itself (not a `$ref` to it), with the `$id` you give and
+`$schema` 2020-12; a relative `$id` or one with a fragment is refused, as the registry refuses it. The bytes are
+indented by two spaces, end in a newline and are the same on every run, and each schema is loaded and compiled in a
+registry before it is returned. `Write` generates every entry before it writes any.
+
+The reflector's settings, chosen so that `typegen` can type the result:
+
+| Setting | Value | So that |
+| --- | --- | --- |
+| `ExpandedStruct` | `true` | the root is the type itself, and its `$id` validates a value directly |
+| `Anonymous` | `true` | `$defs` entries carry no `$id` of their own; the root's is the one given |
+| `DoNotReference` | `false` | every named struct reached is a `$defs` entry, named by its Go name, and a `$ref` to it; two types of one name are refused |
+| `AllowAdditionalProperties` | `false` | every struct is `additionalProperties: false` |
+| `RequiredFromJSONSchemaTags` | `false` | a field is required unless its `json` tag says `omitempty`; a pointer adds no `null` |
+| `CommentMap` | not set | doc comments are not read; `description` comes from the `jsonschema` tag |
+| root `title` | the Go type's name | `typegen` names a whole document by its title |
+
+Fields are named by their `json` tags (`json:"-"` and unexported fields are left out). The `jsonschema` tag gives
+`description`, `example`, `format`, `enum`, `pattern` and bounds (`minimum`, `maxLength`, `minItems`, …).
+`time.Time` is a `string` with `format: date-time`, a map is an object with an `additionalProperties` schema, and a
+slice is an array. A method such as Laravel for Go's `Rules()` is not read.
+
+What `typegen` will refuse, so keep it out of these types: the `jsonschema` tag's `nullable`, `oneof_*` and
+`anyof_*`, an interface field (`any`), and a protobuf enum.
+
 ## Releases
 
 No release is tagged yet: release tags wait on the owner's ruling. Until then, pin a commit; Go resolves it to a

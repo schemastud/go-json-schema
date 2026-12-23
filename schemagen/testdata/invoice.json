@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/schema/api/invoice.json",
+  "$defs": {
+    "Line": {
+      "properties": {
+        "what": {
+          "type": "string"
+        },
+        "qty": {
+          "type": "integer",
+          "maximum": 1000,
+          "minimum": 1
+        },
+        "amount": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "what",
+        "qty",
+        "amount"
+      ]
+    }
+  },
+  "properties": {
+    "number": {
+      "type": "string"
+    },
+    "account": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "lines": {
+      "items": {
+        "$ref": "#/$defs/Line"
+      },
+      "type": "array"
+    },
+    "total": {
+      "type": "number",
+      "minimum": 0
+    },
+    "due": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "paid": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "number",
+    "account",
+    "lines",
+    "total",
+    "due"
+  ],
+  "title": "Invoice"
+}
