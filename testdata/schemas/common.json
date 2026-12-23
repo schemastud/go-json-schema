@@ -1,0 +1,6 @@
+{
+  "$id": "https://example.test/schema/common.json",
+  "$defs": {
+    "Timestamp": { "type": "string", "format": "date-time" }
+  }
+}
