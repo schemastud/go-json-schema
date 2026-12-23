@@ -150,7 +150,9 @@ beside `properties`. The generator never writes `any`. Keywords that only constr
 Package `schemagen` writes a draft 2020-12 schema from a Go type, for an API whose structs are the source. It reflects
 with [`invopop/jsonschema`](https://github.com/invopop/jsonschema) (v0.14.0). A program sees only the types compiled
 into it, so there is no `schemas` subcommand: your own command lists your types and calls `Write`, and CI calls
-`Check`, which writes nothing and fails naming each file that is missing or differs.
+`Check`, which writes nothing and fails naming each file that is missing or differs. invopop and what it requires
+are in your module graph, but Go's graph pruning means a program that imports only `jsonschema` (or `typegen`) never
+compiles them.
 
 ```go
 // cmd/schemas-generate/main.go in your module
